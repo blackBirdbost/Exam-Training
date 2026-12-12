@@ -1,9 +1,7 @@
-// Supabase Connection (Using your specific project keys)
 const SUPABASE_URL = "https://sdyhgodgrmjbedunkima.supabase.co";
 const SUPABASE_KEY = "sb_publishable_hnuFDa8QiCyq0ae2p_zEwg_tRGy9rRx";
 const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-// Grading system
 function gradeInfo(pct){
   if (pct >= 90) return { label:'Excellent', emoji:'🏆', cls:'excellent' };
   if (pct >= 80) return { label:'Very Good', emoji:'⭐', cls:'verygood' };
@@ -13,23 +11,32 @@ function gradeInfo(pct){
   return { label:'Fail', emoji:'❌', cls:'fail' };
 }
 
-// Security check: Is the student approved?
 async function requireApproved(){
-  const { data:{ user } } = await supabase.auth.getUser();
-  if (!user) { location.href = 'index.html'; return null; }
-  
-  const { data: prof } = await supabase.from('profiles').select('*').eq('id', user.id).single();
-  
-  if (!prof || prof.status !== 'approved') {
-    alert('Your account is pending admin approval.');
-    await supabase.auth.signOut();
-    location.href = 'index.html';
+  try {
+    const { data:{ user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) { location.href = 'index.html'; return null; }
+    
+    const { data: prof, error } = await supabase.from('profiles').select('*').eq('id', user.id).single();
+    
+    if (error) {
+      console.error("Profile Fetch Error:", error);
+      alert("Database Error: " + error.message);
+      return null;
+    }
+
+    if (!prof || prof.status !== 'approved') {
+      alert('Your account is pending admin approval.');
+      await supabase.auth.signOut();
+      location.href = 'index.html';
+      return null;
+    }
+    return prof;
+  } catch (err) {
+    alert("System Error: " + err.message);
     return null;
   }
-  return prof;
 }
 
-// Security check: Is the user an admin?
 async function requireAdmin(){
   const prof = await requireApproved();
   if (prof && prof.role !== 'admin') { 
