@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>EduQuiz · Learn. Practice. Excel.</title>
   <link rel="stylesheet" href="style.css">
+  <!-- Load Supabase -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -65,7 +66,7 @@
 
     <!-- ADMIN LINK -->
     <div style="text-align: center; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border);">
-      <a href="admin.html" style="color: var(--text-dim); text-decoration: none; font-size: 13px; font-weight: 600; transition: 0.2s;" onmouseover="this.style.color='var(--brand-1)'" onmouseout="this.style.color='var(--text-dim)'">
+      <a href="admin.html" style="color: var(--text-dim); text-decoration: none; font-size: 13px; font-weight: 600; transition: 0.2s;">
         🔐 Admin Portal Login
       </a>
     </div>
@@ -73,105 +74,104 @@
   </div>
 </div>
 
-<script src="app.js"></script>
 <script>
-const msg = document.getElementById('msg');
-function showMsg(text, isOk = false){
-  if (!text) {
-    msg.classList.add('hidden');
-    return;
+  // 1. Initialize Supabase DIRECTLY here so it never fails
+  const SUPABASE_URL = "https://sdyhgodgrmjbedunkima.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_hnuFDa8QiCyq0ae2p_zEwg_tRGy9rRx";
+  
+  // This checks if the CDN loaded
+  if (!window.supabase) {
+    document.body.innerHTML = "<h1 style='color:red; text-align:center; padding:50px;'>Failed to load Supabase from CDN. Please check your internet connection.</h1>";
   }
-  msg.textContent = text;
-  msg.className = 'msg ' + (isOk ? 'ok' : 'err');
-  msg.classList.remove('hidden');
-}
-
-function switchTab(tab){
-  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-  document.querySelector(`[data-tab="${tab}"]`).classList.add('active');
-  document.getElementById('loginForm').classList.toggle('hidden', tab!=='login');
-  document.getElementById('regForm').classList.toggle('hidden', tab!=='register');
-  showMsg(''); 
-}
-
-// Show stream dropdown ONLY for Grade 11 & 12
-document.getElementById('gradeSel').onchange = e => {
-  const show = ['11','12'].includes(e.target.value);
-  document.getElementById('streamSel').classList.toggle('hidden', !show);
-  if (!show) document.getElementById('streamSel').value = '';
-};
-
-// ==============================
-// REGISTER LOGIC (UPDATED)
-// ==============================
-document.getElementById('regForm').onsubmit = async e => {
-  e.preventDefault(); 
   
-  const f = new FormData(e.target);
-  const btn = document.getElementById('regBtn');
-  
-  btn.disabled = true; 
-  btn.textContent = 'Creating...';
-  showMsg(''); 
+  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-  try {
-    // We pass the extra data into "options.data" - The Trigger will grab this!
-    const { data, error } = await supabase.auth.signUp({
-      email: f.get('email'), 
-      password: f.get('password'),
-      options: {
-        data: {
-          full_name: f.get('full_name'),
-          age: f.get('age'),
-          phone: f.get('phone'),
-          grade: f.get('grade'),
-          stream: f.get('stream') || null
+  // 2. UI Logic
+  const msg = document.getElementById('msg');
+  function showMsg(text, isOk = false){
+    if (!text) { msg.classList.add('hidden'); return; }
+    msg.textContent = text;
+    msg.className = 'msg ' + (isOk ? 'ok' : 'err');
+    msg.classList.remove('hidden');
+  }
+
+  function switchTab(tab){
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelector(`[data-tab="${tab}"]`).classList.add('active');
+    document.getElementById('loginForm').classList.toggle('hidden', tab!=='login');
+    document.getElementById('regForm').classList.toggle('hidden', tab!=='register');
+    showMsg(''); 
+  }
+
+  document.getElementById('gradeSel').onchange = e => {
+    const show = ['11','12'].includes(e.target.value);
+    document.getElementById('streamSel').classList.toggle('hidden', !show);
+    if (!show) document.getElementById('streamSel').value = '';
+  };
+
+  // 3. Register Logic
+  document.getElementById('regForm').onsubmit = async e => {
+    e.preventDefault(); 
+    const f = new FormData(e.target);
+    const btn = document.getElementById('regBtn');
+    
+    btn.disabled = true; 
+    btn.textContent = 'Creating...';
+    showMsg(''); 
+
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email: f.get('email'), 
+        password: f.get('password'),
+        options: {
+          data: {
+            full_name: f.get('full_name'),
+            age: f.get('age'),
+            phone: f.get('phone'),
+            grade: f.get('grade'),
+            stream: f.get('stream') || null
+          }
         }
-      }
+      });
+      
+      if (error) throw new Error(error.message);
+
+      showMsg('🎉 Registered! Wait for admin approval.', true);
+      e.target.reset();
+      document.getElementById('streamSel').classList.add('hidden');
+      
+    } catch (err) {
+      showMsg(err.message, false);
+    } finally {
+      btn.disabled = false; 
+      btn.textContent = 'Create Account';
+    }
+  };
+
+  // 4. Login Logic
+  document.getElementById('loginForm').onsubmit = async e => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const btn = document.getElementById('loginBtn');
+    
+    btn.disabled = true;
+    btn.textContent = 'Signing In...';
+    showMsg('');
+
+    const { error } = await supabase.auth.signInWithPassword({
+      email: f.get('email'), 
+      password: f.get('password')
     });
     
-    if (error) throw new Error(error.message);
-
-    showMsg('🎉 Registered! Wait for admin approval.', true);
-    e.target.reset();
-    document.getElementById('streamSel').classList.add('hidden');
+    if (error) {
+      showMsg(error.message, false);
+      btn.disabled = false;
+      btn.textContent = 'Sign In →';
+      return;
+    }
     
-  } catch (err) {
-    showMsg(err.message, false);
-    console.error(err);
-  } finally {
-    btn.disabled = false; 
-    btn.textContent = 'Create Account';
-  }
-};
-
-// ==============================
-// LOGIN LOGIC
-// ==============================
-document.getElementById('loginForm').onsubmit = async e => {
-  e.preventDefault();
-  
-  const f = new FormData(e.target);
-  const btn = document.getElementById('loginBtn');
-  
-  btn.disabled = true;
-  btn.textContent = 'Signing In...';
-  showMsg('');
-
-  const { error } = await supabase.auth.signInWithPassword({
-    email: f.get('email'), 
-    password: f.get('password')
-  });
-  
-  if (error) {
-    showMsg(error.message, false);
-    btn.disabled = false;
-    btn.textContent = 'Sign In →';
-    return;
-  }
-  
-  location.href = 'dashboard.html';
-};
+    location.href = 'dashboard.html';
+  };
 </script>
 </body>
 </html>
