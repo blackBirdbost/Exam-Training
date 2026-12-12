@@ -1,1 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My History · EduQuiz</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page">
+  <div class="card wide">
+    <div class="exam-header" style="display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid var(--border); padding-bottom: 20px; margin-bottom: 20px;">
+      <div>
+        <h2 class="gradient-text">My History</h2>
+        <p style="font-size:14px;margin:0">All your past exam results</p>
+      </div>
+      <button class="ghost small" onclick="location.href='dashboard.html'" style="margin:0">⬅️ Back</button>
+    </div>
 
+    <div id="historyList">
+      <p>Loading history...</p>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+(async () => {
+  const profile = await requireApproved();
+  if (!profile) return;
+
+  // Fetch attempts and join with subject name
+  const { data: attempts, error } = await supabase
+    .from('attempts')
+    .select(`
+      *,
+      subjects (name)
+    `)
+    .eq('student_id', profile.id)
+    .order('created_at', { ascending: false });
+
+  const list = document.getElementById('historyList');
+
+  if (error) {
+    list.innerHTML = `<p style="color:red">Error loading history: ${error.message}</p>`;
+    return;
+  }
+
+  if (!attempts || attempts.length === 0) {
+    list.innerHTML = `
+      <div style="text-align:center; padding: 40px 20px; color: var(--text-dim);">
+        <div style="font-size: 48px; margin-bottom: 10px;">📭</div>
+        <p>You haven't taken any exams yet.</p>
+        <button class="small" onclick="location.href='dashboard.html'" style="margin-top: 16px;">Start Practicing</button>
+      </div>`;
+    return;
+  }
+
+  list.innerHTML = attempts.map(a => {
+    const grade = gradeInfo(a.percentage);
+    const date = new Date(a.created_at).toLocaleDateString();
+    
+    return `
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:16px; background:var(--surface); border:1px solid var(--border); border-radius:12px; margin-bottom:10px; flex-wrap:wrap; gap:10px;">
+        <div>
+          <h3 style="margin:0 0 4px 0; font-size:16px;">${a.subjects?.name || 'Unknown Subject'}</h3>
+          <p style="margin:0; font-size:12px; color:var(--text-dim); text-transform:uppercase;">
+            ${a.exam_type} · ${date}
+          </p>
+        </div>
+        <div style="display:flex; align-items:center; gap:16px;">
+          <div style="text-align:right;">
+            <div style="font-size:20px; font-weight:800; color:#fff;">${a.percentage}%</div>
+            <div style="font-size:12px; color:var(--text-dim);">${a.score}/${a.total} correct</div>
+          </div>
+          <div class="score-label ${grade.cls}" style="font-size:12px; padding:6px 12px; margin:0;">${grade.label}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+})();
+</script>
+</body>
+</html>
