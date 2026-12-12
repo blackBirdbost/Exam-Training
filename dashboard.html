@@ -1,1 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard · EduQuiz</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<div class="page">
+  <div class="card xwide">
+    <!-- Header -->
+    <div class="exam-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-wrap:wrap; gap:10px;">
+      <div>
+        <h2 class="gradient-text" id="welcome">Loading...</h2>
+        <p id="subwelcome" style="font-size:14px;margin:0"></p>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="ghost small" style="margin:0" onclick="location.href='history.html'">📊 History</button>
+        <button class="ghost small" style="margin:0" onclick="logout()">Logout</button>
+      </div>
+    </div>
 
+    <!-- Subjects Grid -->
+    <div id="subjectsGrid" class="subjects-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:16px;">
+      <p style="color:var(--text-dim)">Loading subjects...</p>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+// Theme colors for subjects
+const THEMES = [
+  'linear-gradient(135deg,#6366f1,#a855f7)',
+  'linear-gradient(135deg,#06b6d4,#3b82f6)',
+  'linear-gradient(135deg,#10b981,#059669)',
+  'linear-gradient(135deg,#f59e0b,#ef4444)',
+  'linear-gradient(135deg,#f472b6,#a78bfa)'
+];
+const ICONS = {
+  Biology:'🧬', Chemistry:'⚗️', Physics:'⚛️', Mathematics:'📐',
+  English:'📖', History:'🏛️', Geography:'🌍', Economics:'💰',
+  Citizenship:'⚖️', Agroeconomics:'🌾'
+};
+
+(async () => {
+  const profile = await requireApproved();
+  if (!profile) return;
+
+  document.getElementById('welcome').textContent = `Welcome, ${profile.full_name}`;
+  document.getElementById('subwelcome').textContent = `Grade ${profile.grade} ${profile.stream ? '· ' + profile.stream + ' stream' : ''}`;
+
+  // Fetch subjects based on grade and stream
+  let query = supabase.from('subjects').select('*').eq('grade', profile.grade);
+  if (profile.stream) {
+    query = query.eq('stream', profile.stream);
+  } else {
+    query = query.is('stream', null);
+  }
+  
+  const { data: subjects, error } = await query.order('name');
+
+  if (error) {
+    document.getElementById('subjectsGrid').innerHTML = `<p style="color:red">Error loading subjects: ${error.message}</p>`;
+    return;
+  }
+
+  const grid = document.getElementById('subjectsGrid');
+  
+  if (subjects.length === 0) {
+    grid.innerHTML = `<p>No subjects found for your grade/stream.</p>`;
+    return;
+  }
+
+  grid.innerHTML = subjects.map((s, i) => {
+    const theme = THEMES[i % THEMES.length];
+    const icon = ICONS[s.name] || '📚';
+    
+    return `
+      <div class="subject-card" style="--theme:${theme}; padding:20px; border-radius:16px; background:var(--surface); border:1px solid var(--border); position:relative; overflow:hidden;">
+        <!-- Colored Top Bar -->
+        <div style="position:absolute; top:0; left:0; right:0; height:4px; background:${theme}"></div>
+        
+        <div style="width:44px; height:44px; border-radius:12px; background:${theme}; display:grid; place-items:center; font-size:24px; margin-bottom:12px;">
+          ${icon}
+        </div>
+        
+        <h3 style="margin:0 0 4px 0; font-size:18px;">${s.name}</h3>
+        <p style="font-size:12px; text-transform:uppercase; color:var(--text-dim); margin-bottom:16px; letter-spacing:1px;">Grade ${s.grade}</p>
+        
+        <div style="display:flex; gap:8px;">
+          <button onclick="startExam('${s.id}', 'quiz')" style="flex:1; padding:8px; font-size:13px; background:var(--grad-ocean); margin:0;">Quiz</button>
+          <button onclick="startExam('${s.id}', 'mid')" style="flex:1; padding:8px; font-size:13px; background:var(--grad-sunrise); margin:0;">Mid</button>
+          <button onclick="startExam('${s.id}', 'final')" style="flex:1; padding:8px; font-size:13px; background:var(--grad-forest); margin:0;">Final</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+})();
+
+function startExam(subjectId, type) {
+  location.href = `exam.html?subject=${subjectId}&type=${type}`;
+}
+
+async function logout() {
+  await supabase.auth.signOut();
+  location.href = 'index.html';
+}
+</script>
+</body>
+</html>
