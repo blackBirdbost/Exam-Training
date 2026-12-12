@@ -1,1 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Your Result · EduQuiz</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .score-ring { width: 160px; height: 160px; margin: 0 auto 20px; position: relative; display: grid; place-items: center; }
+    .score-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+    .score-ring circle { fill: none; stroke-width: 12; stroke-linecap: round; }
+    .score-ring .bg { stroke: var(--surface-2); }
+    .score-ring .fg { stroke: url(#scoreGradient); stroke-dasharray: 440; stroke-dashoffset: 440; animation: drawScore 1.5s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+    @keyframes drawScore { to { stroke-dashoffset: var(--offset, 0); } }
+    .score-ring .value { font-size: 38px; font-weight: 800; background: var(--grad-brand); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .score-label { font-size: 18px; font-weight: 800; padding: 10px 24px; border-radius: 999px; display: inline-block; margin-top: 10px; text-transform: uppercase; letter-spacing: 1px; }
+    .score-label.excellent { background: var(--grad-gold); color: #78350f; }
+    .score-label.verygood { background: var(--grad-forest); color: #fff; }
+    .score-label.good { background: var(--grad-ocean); color: #fff; }
+    .score-label.satisfactory { background: var(--grad-candy); color: #fff; }
+    .score-label.pass { background: var(--grad-sunrise); color: #fff; }
+    .score-label.fail { background: linear-gradient(135deg, #ef4444, #b91c1c); color: #fff; }
+    .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 24px 0; }
+    .stat { padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; text-align: center; }
+    .stat .val { font-size: 24px; font-weight: 800; color: var(--text); }
+    .stat .lbl { font-size: 12px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; }
+  </style>
+</head>
+<body>
+<div class="page">
+  <div class="card">
+    <div style="text-align: center;">
+      <h2 class="gradient-text" style="margin-bottom: 4px;">Exam Complete!</h2>
+      <p id="resultName" style="font-size: 14px; margin-bottom: 24px;">Student Name</p>
 
+      <!-- Score Ring -->
+      <div class="score-ring" id="ringContainer">
+        <svg>
+          <defs>
+            <linearGradient id="scoreGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#6366f1" />
+              <stop offset="100%" stop-color="#ec4899" />
+            </linearGradient>
+          </defs>
+          <circle class="bg" cx="80" cy="80" r="70"></circle>
+          <circle class="fg" id="scoreCircle" cx="80" cy="80" r="70"></circle>
+        </svg>
+        <div class="value" id="scoreValue">0%</div>
+      </div>
+
+      <!-- Grade Label -->
+      <div id="gradeBadge" class="score-label">...</div>
+
+      <!-- Stats -->
+      <div class="stat-grid">
+        <div class="stat">
+          <div class="val" id="statScore">0/0</div>
+          <div class="lbl">Score</div>
+        </div>
+        <div class="stat">
+          <div class="val" id="statSubject">...</div>
+          <div class="lbl">Subject</div>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:12px; margin-top: 24px;">
+        <button class="ghost" onclick="location.href='dashboard.html'" style="margin:0;">Back to Dashboard</button>
+        <button onclick="location.href='history.html'" style="margin:0;">View History</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+const resultData = JSON.parse(sessionStorage.getItem('lastResult'));
+
+if (!resultData) {
+  location.href = 'dashboard.html';
+} else {
+  // Populate data
+  document.getElementById('resultName').textContent = resultData.studentName;
+  document.getElementById('statScore').textContent = `${resultData.score}/${resultData.total}`;
+  document.getElementById('statSubject').textContent = resultData.subjectName.split(' — ')[0];
+  document.getElementById('scoreValue').textContent = `${resultData.percentage}%`;
+
+  // Get grade info
+  const grade = gradeInfo(resultData.percentage);
+  const badge = document.getElementById('gradeBadge');
+  badge.textContent = `${grade.emoji} ${grade.label}`;
+  badge.className = `score-label ${grade.cls}`;
+
+  // Animate the ring (440 is the circumference of r=70)
+  setTimeout(() => {
+    const offset = 440 - ((resultData.percentage / 100) * 440);
+    document.getElementById('scoreCircle').style.setProperty('--offset', offset);
+  }, 100);
+
+  // Fire confetti if they passed (>= 50%)
+  if (resultData.percentage >= 50) {
+    fireConfetti();
+  }
+}
+
+function fireConfetti() {
+  const colors = ['#6366f1','#a855f7','#ec4899','#f59e0b','#10b981','#06b6d4'];
+  for (let i = 0; i < 100; i++) {
+    const el = document.createElement('div');
+    el.style.position = 'fixed';
+    el.style.top = '-20px';
+    el.style.left = Math.random() * 100 + 'vw';
+    el.style.width = Math.random() * 8 + 6 + 'px';
+    el.style.height = el.style.width;
+    el.style.background = colors[Math.floor(Math.random() * colors.length)];
+    el.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+    el.style.zIndex = '9999';
+    el.style.pointerEvents = 'none';
+    el.style.animation = `fall ${Math.random() * 2 + 2}s linear forwards`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 4000);
+  }
+}
+</script>
+</body>
+</html>
