@@ -1,1 +1,197 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Taking Exam · EduQuiz</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    /* Extra styles just for the exam page */
+    .option { 
+      display: flex; align-items: center; gap: 12px; padding: 16px; 
+      background: var(--surface); border: 2px solid var(--border); 
+      border-radius: 12px; cursor: pointer; transition: all 0.2s; margin-bottom: 10px;
+    }
+    .option:hover { border-color: var(--brand-1); background: var(--surface-2); transform: translateX(4px); }
+    .option input { display: none; }
+    .option .letter { 
+      min-width: 32px; height: 32px; display: grid; place-items: center; 
+      background: var(--bg-2); border-radius: 8px; font-weight: 800; transition: all 0.2s;
+    }
+    .option.selected { border-color: var(--brand-1); background: rgba(99, 102, 241, 0.15); }
+    .option.selected .letter { background: var(--grad-brand); color: #fff; transform: scale(1.1); }
+    .question-card { 
+      background: var(--bg-2); border: 1px solid var(--border); 
+      border-radius: 16px; padding: 20px; margin-bottom: 24px; animation: fadeIn 0.4s ease;
+    }
+    .question-num { 
+      display: inline-block; padding: 4px 12px; background: var(--grad-brand); 
+      border-radius: 20px; font-weight: bold; font-size: 14px; margin-bottom: 12px; 
+    }
+  </style>
+</head>
+<body>
+<div class="page" style="align-items: flex-start; padding-top: 40px;">
+  <div class="card wide">
+    
+    <!-- Header -->
+    <div class="exam-header" style="border-bottom: 1px solid var(--border); padding-bottom: 20px; margin-bottom: 20px;">
+      <div>
+        <h2 id="examTitle" class="gradient-text">Loading Exam...</h2>
+        <p id="examInfo" style="font-size: 14px; margin: 4px 0 0 0;">Please wait...</p>
+      </div>
+      <button class="ghost small" onclick="location.href='dashboard.html'" style="margin: 0;">Exit Exam</button>
+    </div>
+
+    <!-- Questions Container -->
+    <form id="examForm">
+      <div id="questionsContainer"></div>
+    </form>
+
+    <!-- Submit Button -->
+    <div id="submitWrap" class="hidden" style="margin-top: 30px; text-align: center;">
+      <button type="button" onclick="submitExam()" style="max-width: 300px; margin: 0 auto; padding: 16px; font-size: 18px;">
+        🚀 Submit Exam
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+// Get URL parameters (subject ID and exam type)
+const params = new URLSearchParams(location.search);
+const subjectId = params.get('subject');
+const examType = params.get('type');
+
+let questions = [];
+let studentProfile = null;
+
+(async () => {
+  // 1. Verify student is approved
+  studentProfile = await requireApproved();
+  if (!studentProfile) return;
+
+  if (!subjectId || !examType) {
+    document.getElementById('examTitle').textContent = "Error";
+    document.getElementById('examInfo').textContent = "Missing subject or exam type in URL.";
+    return;
+  }
+
+  // 2. Get subject name for the title
+  const { data: subj } = await supabase.from('subjects').select('name').eq('id', subjectId).single();
+  if (subj) {
+    document.getElementById('examTitle').textContent = `${subj.name} — ${examType.toUpperCase()}`;
+    document.getElementById('examInfo').textContent = "Select the best answer for each question.";
+  }
+
+  // 3. Fetch questions from database
+  const { data, error } = await supabase.from('questions')
+    .select('*')
+    .eq('subject_id', subjectId)
+    .eq('exam_type', examType);
+
+  if (error || !data || data.length === 0) {
+    document.getElementById('examInfo').textContent = "No questions have been added for this exam yet.";
+    return;
+  }
+
+  questions = data;
+  
+  // 4. Render questions to the screen
+  renderQuestions();
+})();
+
+function renderQuestions() {
+  const container = document.getElementById('questionsContainer');
+  const letters = ['A', 'B', 'C', 'D'];
+
+  container.innerHTML = questions.map((q, i) => {
+    // Build options HTML
+    const optionsHtml = q.options.map((opt, j) => `
+      <label class="option" onclick="selectOption(this, ${i})">
+        <input type="radio" name="q${i}" value="${j}">
+        <div class="letter">${letters[j]}</div>
+        <div class="text">${opt}</div>
+      </label>
+    `).join('');
+
+    return `
+      <div class="question-card">
+        <div class="question-num">Question ${i + 1} of ${questions.length}</div>
+        <p style="font-size: 16px; font-weight: 600; color: #fff; margin-bottom: 16px; line-height: 1.5;">
+          ${q.question_text}
+        </p>
+        <div class="options">
+          ${optionsHtml}
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  document.getElementById('submitWrap').classList.remove('hidden');
+}
+
+// Handle visual selection
+function selectOption(labelElement, questionIndex) {
+  const parent = labelElement.closest('.options');
+  parent.querySelectorAll('.option').forEach(el => el.classList.remove('selected'));
+  labelElement.classList.add('selected');
+}
+
+// Calculate score and save
+async function submitExam() {
+  const btn = event.target;
+  btn.disabled = true;
+  btn.textContent = "Grading...";
+
+  let score = 0;
+  const total = questions.length;
+
+  questions.forEach((q, i) => {
+    const selected = document.querySelector(`input[name="q${i}"]:checked`);
+    if (selected) {
+      // If the selected index matches the correct index in the database
+      if (parseInt(selected.value) === q.correct_index) {
+        score++;
+      }
+    }
+  });
+
+  const percentage = Math.round((score / total) * 100);
+
+  // Save result to database
+  const { error } = await supabase.from('attempts').insert({
+    student_id: studentProfile.id,
+    subject_id: subjectId,
+    exam_type: examType,
+    score: score,
+    total: total,
+    percentage: percentage
+  });
+
+  if (error) {
+    alert("Error saving results: " + error.message);
+    btn.disabled = false;
+    btn.textContent = "🚀 Submit Exam";
+    return;
+  }
+
+  // Save to session storage for the result page
+  sessionStorage.setItem('lastResult', JSON.stringify({
+    studentName: studentProfile.full_name,
+    subjectName: document.getElementById('examTitle').textContent,
+    score: score,
+    total: total,
+    percentage: percentage
+  }));
+
+  // Go to result page
+  location.href = 'result.html';
+}
+</script>
+</body>
+</html>
