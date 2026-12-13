@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Admin Panel · EduQuiz</title>
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2?v=3"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2?v=4"></script>
 </head>
 <body>
 <div class="page">
@@ -32,8 +32,7 @@
       <div id="tab-questions" class="hidden">
         <h3>Add Questions (Bulk)</h3>
         <p style="font-size:13px;color:var(--text-dim);margin-bottom:12px">
-          Format: <code>Question|Option1|Option2|Option3|Option4|CorrectOptionNumber(0-3)</code><br>
-          Example: <code>What is 2+2?|1|2|3|4|3</code>
+          Format: <code>Question|Option1|Option2|Option3|Option4|CorrectOptionNumber(0-3)</code>
         </p>
         <div class="row">
           <select id="qSubject"></select>
@@ -64,7 +63,7 @@
 <script>
   window.onload = async function() {
     if (typeof window.supabase === 'undefined') {
-      document.getElementById('adminGreeting').textContent = "Failed to load database.";
+      document.getElementById('adminGreeting').textContent = "Failed to load Supabase library.";
       return;
     }
 
@@ -73,29 +72,33 @@
     const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
     try {
+      // 1. Get logged in user
       const { data: { user }, error: authErr } = await supabase.auth.getUser();
       
-      if (!user || authErr) {
-        location.href = 'index.html';
+      if (authErr || !user) {
+        document.getElementById('adminGreeting').textContent = "Not logged in";
+        document.getElementById('errorText').textContent = "You need to log in on the main page first.";
+        document.getElementById('errorBox').classList.remove('hidden');
         return;
       }
 
+      // 2. Get user profile
       const { data: prof, error: profErr } = await supabase.from('profiles').select('*').eq('id', user.id).single();
       
       if (profErr || !prof) {
-        document.getElementById('adminGreeting').textContent = "Profile Error";
-        document.getElementById('errorText').textContent = "Could not load profile: " + (profErr ? profErr.message : "Not found");
+        document.getElementById('adminGreeting').textContent = "Database Error";
+        document.getElementById('errorText').textContent = "Could not read profile: " + (profErr ? profErr.message : "Profile not found.");
         document.getElementById('errorBox').classList.remove('hidden');
         return;
       }
       
-      // ADMIN CHECK
+      // 3. Check if Admin
       if (prof.role !== 'admin') {
         const makeAdmin = confirm("You are not an admin. Make this account Admin now?");
         if (makeAdmin) {
           const { error: upErr } = await supabase.from('profiles').update({ role: 'admin', status: 'approved' }).eq('id', user.id);
           if (upErr) {
-            alert("Failed to update: " + upErr.message);
+            alert("Failed to become admin: " + upErr.message);
           } else {
             alert("Success! You are now the Admin. Reloading...");
             location.reload();
@@ -103,11 +106,13 @@
           return;
         } else {
           document.getElementById('adminGreeting').textContent = "Not an admin";
+          document.getElementById('errorText').textContent = "You chose not to become an admin.";
           document.getElementById('errorBox').classList.remove('hidden');
           return;
         }
       }
 
+      // 4. Load Admin Panel
       document.getElementById('adminGreeting').textContent = `Welcome, ${prof.full_name}`;
       document.getElementById('mainContent').classList.remove('hidden');
       
@@ -120,6 +125,7 @@
       document.getElementById('errorBox').classList.remove('hidden');
     }
 
+    // UI Functions
     window.switchTab = function(tab) {
       document.getElementById('tabBtnStudents').classList.remove('active');
       document.getElementById('tabBtnQuestions').classList.remove('active');
