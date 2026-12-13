@@ -1,5 +1,8 @@
 const SUPABASE_URL = "https://sdyhgodgrmjbedunkima.supabase.co";
-const SUPABASE_KEY = "sb_publishable_hnuFDa8QiCyq0ae2p_zEwg_tRGy9rRx";
+// NOTE: If your key starts with sb_publishable_, it might fail.
+// Use the standard anon key from your Supabase settings if this fails.
+const SUPABASE_KEY = "sb_publishable_hnuFDa8QiCyq0ae2p_zEwg_tRGy9rRx"; 
+
 const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 function gradeInfo(pct){
@@ -19,7 +22,6 @@ async function requireApproved(){
     const { data: prof, error } = await supabase.from('profiles').select('*').eq('id', user.id).single();
     
     if (error) {
-      console.error("Profile Fetch Error:", error);
       alert("Database Error: " + error.message);
       return null;
     }
