@@ -56,142 +56,145 @@
     </div>
 
     <div style="text-align: center; margin-top: 30px; padding-top: 20px; border-top: 1px solid var(--border);">
-      <a href="index.html" style="color: var(--text-dim); text-decoration: none; font-size: 14px; font-weight: 600;">
-        ⬅️ Back to Student Login
-      </a>
+      <a href="index.html" style="color: var(--text-dim); text-decoration: none; font-size: 14px; font-weight: 600;">⬅️ Back to Student Login</a>
     </div>
-
   </div>
 </div>
 
-<script src="app.js"></script>
 <script>
-(async () => {
-  try {
-    const { data: { user }, error: authErr } = await supabase.auth.getUser();
-    
-    if (!user || authErr) {
-      location.href = 'index.html';
-      return;
-    }
+  // 1. Initialize Supabase DIRECTLY HERE
+  const SUPABASE_URL = "https://sdyhgodgrmjbedunkima.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_hnuFDa8QiCyq0ae2p_zEwg_tRGy9rRx";
+  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    const { data: prof, error: profErr } = await supabase.from('profiles').select('*').eq('id', user.id).single();
-    
-    if (profErr || !prof) {
-      document.getElementById('adminGreeting').textContent = "Error loading profile";
-      document.getElementById('errorBox').classList.remove('hidden');
-      return;
-    }
-    
-    if (prof.role !== 'admin') {
-      const makeAdmin = confirm("You are not an admin. Make this account Admin now?");
-      if (makeAdmin) {
-        await supabase.from('profiles').update({ role: 'admin', status: 'approved' }).eq('id', user.id);
-        alert("Success! You are now the Admin. Reloading...");
-        location.reload();
+  // 2. Admin Init
+  (async () => {
+    try {
+      const { data: { user }, error: authErr } = await supabase.auth.getUser();
+      
+      if (!user || authErr) {
+        location.href = 'index.html';
         return;
-      } else {
-        document.getElementById('adminGreeting').textContent = "Not an admin";
+      }
+
+      const { data: prof, error: profErr } = await supabase.from('profiles').select('*').eq('id', user.id).single();
+      
+      if (profErr || !prof) {
+        document.getElementById('adminGreeting').textContent = "Error loading profile";
         document.getElementById('errorBox').classList.remove('hidden');
         return;
       }
-    }
+      
+      // If not admin, offer to make them admin
+      if (prof.role !== 'admin') {
+        const makeAdmin = confirm("You are not an admin. Make this account Admin now?");
+        if (makeAdmin) {
+          await supabase.from('profiles').update({ role: 'admin', status: 'approved' }).eq('id', user.id);
+          alert("Success! You are now the Admin. Reloading...");
+          location.reload();
+          return;
+        } else {
+          document.getElementById('adminGreeting').textContent = "Not an admin";
+          document.getElementById('errorBox').classList.remove('hidden');
+          return;
+        }
+      }
 
-    document.getElementById('adminGreeting').textContent = `Welcome, ${prof.full_name}`;
-    document.getElementById('mainContent').classList.remove('hidden');
+      document.getElementById('adminGreeting').textContent = `Welcome, ${prof.full_name}`;
+      document.getElementById('mainContent').classList.remove('hidden');
+      
+      loadPendingStudents();
+      loadSubjects();
+
+    } catch (err) {
+      document.getElementById('adminGreeting').textContent = "System Error";
+      document.getElementById('errorBox').classList.remove('hidden');
+    }
+  })();
+
+  function switchTab(tab) {
+    document.getElementById('tabBtnStudents').classList.remove('active');
+    document.getElementById('tabBtnQuestions').classList.remove('active');
     
-    loadPendingStudents();
-    loadSubjects();
-
-  } catch (err) {
-    document.getElementById('adminGreeting').textContent = "System Error";
-    document.getElementById('errorBox').classList.remove('hidden');
-  }
-})();
-
-function switchTab(tab) {
-  document.getElementById('tabBtnStudents').classList.remove('active');
-  document.getElementById('tabBtnQuestions').classList.remove('active');
-  
-  if (tab === 'students') {
-    document.getElementById('tabBtnStudents').classList.add('active');
-    document.getElementById('tab-students').classList.remove('hidden');
-    document.getElementById('tab-questions').classList.add('hidden');
-  } else {
-    document.getElementById('tabBtnQuestions').classList.add('active');
-    document.getElementById('tab-students').classList.add('hidden');
-    document.getElementById('tab-questions').classList.remove('hidden');
-  }
-}
-
-async function loadPendingStudents() {
-  const { data: pending, error } = await supabase.from('profiles').select('*').eq('status', 'pending');
-  const list = document.getElementById('pendingList');
-  
-  if (error) { list.innerHTML = `<p style="color:red">${error.message}</p>`; return; }
-  if (!pending || pending.length === 0) {
-    list.innerHTML = `<p style="padding:20px;text-align:center;color:var(--text-dim)">No pending students right now. 🎉</p>`;
-    return;
-  }
-
-  list.innerHTML = pending.map(p => `
-    <div style="display:flex; gap:12px; align-items:center; padding:14px; background:var(--surface); border-radius:12px; margin-bottom:8px; flex-wrap:wrap">
-      <div style="flex:1;min-width:200px">
-        <b>${p.full_name}</b> · G${p.grade}${p.stream?` (${p.stream})`:''}<br>
-        <small style="color:var(--text-dim)">📞 ${p.phone} · ✉️ ${p.email}</small>
-      </div>
-      <div style="display:flex; gap:8px;">
-        <button class="small success" onclick="approveStudent('${p.id}', 'approved')" style="margin:0">✅ Approve</button>
-        <button class="small danger" onclick="approveStudent('${p.id}', 'rejected')" style="margin:0">❌ Reject</button>
-      </div>
-    </div>
-  `).join('');
-}
-
-async function approveStudent(id, status) {
-  const { error } = await supabase.from('profiles').update({ status }).eq('id', id);
-  if (error) return alert(error.message);
-  loadPendingStudents();
-}
-
-async function loadSubjects() {
-  const { data: subs } = await supabase.from('subjects').select('*').order('grade');
-  if (!subs) return;
-  document.getElementById('qSubject').innerHTML = subs.map(s => `<option value="${s.id}">G${s.grade} ${s.stream?`(${s.stream})`:''} — ${s.name}</option>`).join('');
-}
-
-async function addQuestions() {
-  const subId = document.getElementById('qSubject').value;
-  const type = document.getElementById('qType').value;
-  const text = document.getElementById('qBulk').value.trim();
-  const msg = document.getElementById('qMsg');
-  if (!text) return;
-
-  const lines = text.split('\n');
-  const rows = [];
-
-  for (const line of lines) {
-    const parts = line.split('|').map(s => s.trim());
-    if (parts.length >= 6) {
-      rows.push({
-        subject_id: subId, exam_type: type, question_text: parts[0],
-        options: [parts[1], parts[2], parts[3], parts[4]], correct_index: parseInt(parts[5])
-      });
+    if (tab === 'students') {
+      document.getElementById('tabBtnStudents').classList.add('active');
+      document.getElementById('tab-students').classList.remove('hidden');
+      document.getElementById('tab-questions').classList.add('hidden');
+    } else {
+      document.getElementById('tabBtnQuestions').classList.add('active');
+      document.getElementById('tab-students').classList.add('hidden');
+      document.getElementById('tab-questions').classList.remove('hidden');
     }
   }
 
-  if (rows.length === 0) { msg.textContent = "Invalid format."; msg.className = "msg err"; msg.classList.remove('hidden'); return; }
+  async function loadPendingStudents() {
+    const { data: pending, error } = await supabase.from('profiles').select('*').eq('status', 'pending');
+    const list = document.getElementById('pendingList');
+    
+    if (error) { list.innerHTML = `<p style="color:red">${error.message}</p>`; return; }
+    if (!pending || pending.length === 0) {
+      list.innerHTML = `<p style="padding:20px;text-align:center;color:var(--text-dim)">No pending students right now. 🎉</p>`;
+      return;
+    }
 
-  const { error } = await supabase.from('questions').insert(rows);
-  if (error) { msg.textContent = error.message; msg.className = "msg err"; }
-  else { msg.textContent = `✅ Added ${rows.length} questions!`; msg.className = "msg ok"; document.getElementById('qBulk').value = ''; }
-  msg.classList.remove('hidden');
-}
+    list.innerHTML = pending.map(p => `
+      <div style="display:flex; gap:12px; align-items:center; padding:14px; background:var(--surface); border-radius:12px; margin-bottom:8px; flex-wrap:wrap">
+        <div style="flex:1;min-width:200px">
+          <b>${p.full_name}</b> · G${p.grade}${p.stream?` (${p.stream})`:''}<br>
+          <small style="color:var(--text-dim)">📞 ${p.phone} · ✉️ ${p.email}</small>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="small success" onclick="approveStudent('${p.id}', 'approved')" style="margin:0">✅ Approve</button>
+          <button class="small danger" onclick="approveStudent('${p.id}', 'rejected')" style="margin:0">❌ Reject</button>
+        </div>
+      </div>
+    `).join('');
+  }
 
-async function logout() {
-  await supabase.auth.signOut();
-  location.href = 'index.html';
-}
+  async function approveStudent(id, status) {
+    const { error } = await supabase.from('profiles').update({ status }).eq('id', id);
+    if (error) return alert(error.message);
+    loadPendingStudents();
+  }
+
+  async function loadSubjects() {
+    const { data: subs } = await supabase.from('subjects').select('*').order('grade');
+    if (!subs) return;
+    document.getElementById('qSubject').innerHTML = subs.map(s => `<option value="${s.id}">G${s.grade} ${s.stream?`(${s.stream})`:''} — ${s.name}</option>`).join('');
+  }
+
+  async function addQuestions() {
+    const subId = document.getElementById('qSubject').value;
+    const type = document.getElementById('qType').value;
+    const text = document.getElementById('qBulk').value.trim();
+    const msg = document.getElementById('qMsg');
+    if (!text) return;
+
+    const lines = text.split('\n');
+    const rows = [];
+
+    for (const line of lines) {
+      const parts = line.split('|').map(s => s.trim());
+      if (parts.length >= 6) {
+        rows.push({
+          subject_id: subId, exam_type: type, question_text: parts[0],
+          options: [parts[1], parts[2], parts[3], parts[4]], correct_index: parseInt(parts[5])
+        });
+      }
+    }
+
+    if (rows.length === 0) { msg.textContent = "Invalid format."; msg.className = "msg err"; msg.classList.remove('hidden'); return; }
+
+    const { error } = await supabase.from('questions').insert(rows);
+    if (error) { msg.textContent = error.message; msg.className = "msg err"; }
+    else { msg.textContent = `✅ Added ${rows.length} questions!`; msg.className = "msg ok"; document.getElementById('qBulk').value = ''; }
+    msg.classList.remove('hidden');
+  }
+
+  async function logout() {
+    await supabase.auth.signOut();
+    location.href = 'index.html';
+  }
 </script>
 </body>
 </html>
