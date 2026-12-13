@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Admin Panel · EduQuiz</title>
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2?v=4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2?v=5"></script>
 </head>
 <body>
 <div class="page">
@@ -62,41 +62,35 @@
 
 <script>
   window.onload = async function() {
-    if (typeof window.supabase === 'undefined') {
-      document.getElementById('adminGreeting').textContent = "Failed to load Supabase library.";
-      return;
-    }
-
     const SUPABASE_URL = "https://sdyhgodgrmjbedunkima.supabase.co";
     const SUPABASE_KEY = "sb_publishable_hnuFDa8QiCyq0ae2p_zEwg_tRGy9rRx";
     const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
     try {
-      // 1. Get logged in user
       const { data: { user }, error: authErr } = await supabase.auth.getUser();
       
       if (authErr || !user) {
         document.getElementById('adminGreeting').textContent = "Not logged in";
-        document.getElementById('errorText').textContent = "You need to log in on the main page first.";
+        document.getElementById('errorText').textContent = "Please log in on the main page first.";
         document.getElementById('errorBox').classList.remove('hidden');
         return;
       }
 
-      // 2. Get user profile
-      const { data: prof, error: profErr } = await supabase.from('profiles').select('*').eq('id', user.id).single();
+      // Use the secure RPC function to check role
+      const { data: myRole, error: roleErr } = await supabase.rpc('get_my_role');
       
-      if (profErr || !prof) {
+      if (roleErr) {
         document.getElementById('adminGreeting').textContent = "Database Error";
-        document.getElementById('errorText').textContent = "Could not read profile: " + (profErr ? profErr.message : "Profile not found.");
+        document.getElementById('errorText').textContent = "RPC Error: " + roleErr.message;
         document.getElementById('errorBox').classList.remove('hidden');
         return;
       }
       
-      // 3. Check if Admin
-      if (prof.role !== 'admin') {
+      // If not admin, offer to become admin
+      if (myRole !== 'admin') {
         const makeAdmin = confirm("You are not an admin. Make this account Admin now?");
         if (makeAdmin) {
-          const { error: upErr } = await supabase.from('profiles').update({ role: 'admin', status: 'approved' }).eq('id', user.id);
+          const { error: upErr } = await supabase.rpc('make_me_admin');
           if (upErr) {
             alert("Failed to become admin: " + upErr.message);
           } else {
@@ -112,8 +106,8 @@
         }
       }
 
-      // 4. Load Admin Panel
-      document.getElementById('adminGreeting').textContent = `Welcome, ${prof.full_name}`;
+      // Load Panel
+      document.getElementById('adminGreeting').textContent = `Welcome, Admin`;
       document.getElementById('mainContent').classList.remove('hidden');
       
       loadPendingStudents();
@@ -125,7 +119,7 @@
       document.getElementById('errorBox').classList.remove('hidden');
     }
 
-    // UI Functions
+    // --- UI Logic ---
     window.switchTab = function(tab) {
       document.getElementById('tabBtnStudents').classList.remove('active');
       document.getElementById('tabBtnQuestions').classList.remove('active');
@@ -143,6 +137,7 @@
     window.loadPendingStudents = async function() {
       const { data: pending, error } = await supabase.from('profiles').select('*').eq('status', 'pending');
       const list = document.getElementById('pendingList');
+      
       if (error) { list.innerHTML = `<p style="color:red">${error.message}</p>`; return; }
       if (!pending || pending.length === 0) {
         list.innerHTML = `<p style="padding:20px;text-align:center;color:var(--text-dim)">No pending students right now. 🎉</p>`;
